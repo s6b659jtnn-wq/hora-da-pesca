@@ -9,4 +9,4 @@ App que mostra as condições de pesca nas praias e costões da Grande Florianó
 - `sw.js`: abre sem internet
 - `testes/`: `node --test testes/calc.test.js` e `node testes/ui.js PASTA_DAS_IMAGENS` (precisa do Playwright)
 
-A foto de fundo (`fundo.jpg`) é do Unsplash, de uso gratuito.
+Fotos de fundo da Ponte Hercílio Luz, do Pexels, de uso gratuito: [celular](https://www.pexels.com/photo/the-hercilio-luz-bridge-during-sunrise-5260392/) e [tela grande](https://www.pexels.com/photo/aerial-view-of-a-suspension-bridge-in-the-city-of-floripa-brazil-6676186/).

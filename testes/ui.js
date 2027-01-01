@@ -3,7 +3,7 @@ const D=path.join(__dirname,'..'),OUT=process.argv[2];
 (async()=>{
  const b=await chromium.launch();
  const ic=await b.newPage();
- for(const s of[180,192,512]){await ic.setViewportSize({width:s,height:s});await ic.setContent(`<body style="margin:0"><svg viewBox="0 0 100 100" style="display:block;width:100vw"><path fill="#0b1c2c" d="M0 0h100v100H0z"/><path d="M62 18v36a17 17 0 1 1-34 0l9 7" fill="none" stroke="#fff" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/><circle cx="62" cy="18" r="6" fill="#ffc861"/></svg>`);await ic.screenshot({path:`${D}/icone-${s}.png`});}
+ for(const s of[180,192,512]){await ic.setViewportSize({width:s,height:s});await ic.setContent(`<body style="margin:0"><svg viewBox="0 0 100 100" style="display:block;width:100vw"><path fill="#0b1c2c" d="M0 0h100v100H0z"/><g fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path d="M14 50h72M32 22v40M68 22v40M14 42Q26 38 32 22q18 36 36 0 6 16 18 20"/><path stroke-width="2.500" d="M41 36v14M59 36v14M23 38v12M77 38v12"/></g><path d="M50 50v20a8 8 0 1 1-16 0l5 3" fill="none" stroke="#ffc861" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg>`);await ic.screenshot({path:`${D}/icone-${s}.png`});}
  const mime={'.html':'text/html','.js':'text/javascript','.css':'text/css','.jpg':'image/jpeg','.png':'image/png','.webmanifest':'application/manifest+json'};
  const srv=http.createServer((q,r)=>{const f=path.join(D,q.url==='/'?'index.html':q.url.split('?')[0]);if(!fs.existsSync(f)){r.writeHead(404);return r.end()}r.writeHead(200,{'content-type':mime[path.extname(f)]});r.end(fs.readFileSync(f))}).listen(0);
  const url=`http://localhost:${srv.address().port}/`,now=new Date('2027-01-02T12:20:00Z');
