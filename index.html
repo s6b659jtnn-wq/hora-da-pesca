@@ -45,25 +45,29 @@
 </main>
 
 <main id="diario" hidden>
-  <form id="form" class="glass">
-    <h2 id="form-titulo">Anotar pescaria</h2>
-    <label>Praia<select id="f-praia" required></select></label>
-    <label id="l-outra" hidden>Qual lugar?<input id="f-outra" maxlength="60" autocomplete="off"></label>
-    <label>Quando<input id="f-quando" type="datetime-local"><small>Deixe vazio se foi agora.</small></label>
-    <label>Peixe<input id="f-peixe" maxlength="60" list="peixes" autocomplete="off"><small>Deixe vazio se não pegou nada. Isso também ajuda.</small></label>
-    <datalist id="peixes"><option>Anchova<option>Corvina<option>Papa-terra<option>Pampo<option>Robalo<option>Garoupa<option>Marimbau<option>Sargo<option>Tainha<option>Bagre<option>Espada</datalist>
-    <div class="dois"><label>Quantos<input id="f-qtd" type="number" inputmode="numeric" min="1" max="999"></label>
-    <label>Peso do maior (kg)<input id="f-peso" inputmode="decimal" maxlength="6" autocomplete="off"></label></div>
-    <label>Isca<input id="f-isca" maxlength="60" value="Sardinha" list="iscas" autocomplete="off"></label>
-    <datalist id="iscas"><option>Sardinha<option>Camarão<option>Lula<option>Corrupto<option>Marisco<option>Tatuíra</datalist>
-    <label>Observação<textarea id="f-obs" rows="2" maxlength="400"></textarea></label>
-    <p id="form-erro" class="erro" role="alert"></p>
-    <div class="acoes"><button class="forte">Salvar</button><button type="button" id="cancelar" hidden>Cancelar</button></div>
-  </form>
-  <section id="resumo" class="glass" hidden></section>
-  <section id="registros" class="glass"></section>
-  <section class="copia glass"><h2>Cópia de segurança</h2><p>O diário fica guardado só neste celular. Salve uma cópia de vez em quando.</p>
+  <section id="numeros"></section>
+  <button type="button" id="novo" class="forte">Anotar pescaria</button>
+  <section id="resumo" class="glass"></section>
+  <section id="registros" aria-label="Suas pescarias"></section>
+  <section class="copia glass"><h2>Cópia de segurança</h2><p>O diário e as fotos ficam guardados só neste celular. Salve uma cópia de vez em quando.</p>
     <div class="acoes"><button type="button" id="exportar">Salvar cópia</button><label class="botao">Recuperar cópia<input id="importar" type="file" accept="application/json,.json"></label></div></section>
+  <dialog id="dlg" aria-labelledby="form-titulo"><form id="form" novalidate>
+    <h2 id="form-titulo">Anotar pescaria</h2>
+    <label>Praia<select id="f-praia"></select></label>
+    <label id="l-outra" hidden>Qual lugar?<input id="f-outra" maxlength="60" autocomplete="off"></label>
+    <div id="f-previa" hidden><img alt="Foto escolhida"><button type="button" id="tirar-foto">Tirar</button></div>
+    <label class="botao"><span id="f-foto-t">Colocar foto do peixe</span><input id="f-foto" class="some" type="file" accept="image/*"></label>
+    <fieldset><legend>O que pegou?</legend><div id="f-peixes" class="fichas"></div></fieldset>
+    <label id="l-peixe" hidden>Qual peixe?<input id="f-peixe" maxlength="60" autocomplete="off"></label>
+    <div id="f-medidas" class="dois" hidden><div><label for="f-qtd">Quantos</label><div class="passo"><button type="button" id="menos" aria-label="Menos um">−</button><input id="f-qtd" type="number" inputmode="numeric" min="1" max="999"><button type="button" id="mais" aria-label="Mais um">+</button></div></div>
+    <label>Peso do maior (kg)<input id="f-peso" inputmode="decimal" maxlength="6" placeholder="Ex.: 1,5" autocomplete="off"></label></div>
+    <fieldset><legend>Isca</legend><div id="f-iscas" class="fichas"></div></fieldset>
+    <label id="l-isca" hidden>Qual isca?<input id="f-isca" maxlength="60" autocomplete="off"></label>
+    <details id="f-mais"><summary>Data e observação</summary><label>Quando<input id="f-quando" type="datetime-local"><small>Deixe vazio se foi agora.</small></label>
+    <label>Observação<textarea id="f-obs" rows="2" maxlength="400"></textarea></label></details>
+    <p id="form-erro" class="erro" role="alert"></p>
+    <div class="acoes"><button type="button" id="cancelar">Cancelar</button><button class="forte">Salvar</button></div>
+  </form></dialog>
 </main>
 <div id="aviso" role="status" hidden><span></span><button type="button">Desfazer</button></div>
 <script src="calc.js"></script>
