@@ -1,0 +1,35 @@
+const {chromium}=require('playwright'),http=require('http'),fs=require('fs'),path=require('path'),assert=require('assert'),mock=require('./mock.js');
+const D=path.join(__dirname,'..'),OUT=process.argv[2];
+(async()=>{
+ const b=await chromium.launch();
+ const ic=await b.newPage();
+ for(const s of[180,192,512]){await ic.setViewportSize({width:s,height:s});await ic.setContent(`<body style="margin:0"><svg viewBox="0 0 100 100" style="display:block;width:100vw"><path fill="#004e5a" d="M0 0h100v100H0z"/><path d="M62 18v36a17 17 0 1 1-34 0l9 7" fill="none" stroke="#fff" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/><circle cx="62" cy="18" r="6" fill="#ff6a1f"/></svg>`);await ic.screenshot({path:`${D}/icone-${s}.png`});}
+ const mime={'.html':'text/html','.js':'text/javascript','.css':'text/css','.png':'image/png','.webmanifest':'application/manifest+json'};
+ const srv=http.createServer((q,r)=>{const f=path.join(D,q.url==='/'?'index.html':q.url.split('?')[0]);if(!fs.existsSync(f)){r.writeHead(404);return r.end()}r.writeHead(200,{'content-type':mime[path.extname(f)]});r.end(fs.readFileSync(f))}).listen(0);
+ const url=`http://localhost:${srv.address().port}/`,now=new Date('2027-01-02T12:20:00Z');
+ const cx=await b.newContext({viewport:{width:375,height:812},timezoneId:'America/Sao_Paulo',locale:'pt-BR'}),p=await cx.newPage(),errs=[];
+ p.on('pageerror',e=>errs.push(e.message));await p.clock.install({time:now});
+ let falha=false;const m=mock(now/1000,{onda:1.3});
+ await cx.route(/open-meteo\.com\/v1/,r=>falha?r.abort():r.fulfill({json:r.request().url().includes('marine')?m.mar:m.tempo,headers:{'access-control-allow-origin':'*'}}));
+ await cx.route(/fonts\.g/,r=>r.abort());
+ await p.goto(url);await p.waitForSelector('.praia');
+ const semLado=async()=>assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'rolagem lateral');
+ assert.equal(await p.locator('.praia').count(),10);await semLado();await p.screenshot({path:OUT+'/1.png'});
+ await p.locator('[data-praia=ingleses]').click();await semLado();await p.screenshot({path:OUT+'/2.png',fullPage:true});
+ await p.locator('#hora').fill('3');assert((await p.textContent('#hora-t')).startsWith('Às 3h'));
+ await p.locator('[data-dia]').nth(2).click();assert(await p.locator('#detalhe').isVisible());
+ await p.click('#anotar');
+ const add=async(x,pr)=>{await p.selectOption('#f-praia',pr);await p.fill('#f-peixe',x);if(x)await p.fill('#f-qtd','3');await p.click('#form .forte')};
+ await add('<img src=x onerror=alert(1)>','ingleses');await add('','barra');await p.fill('#f-peso','1,5');await add('Corvina','mocambique');
+ assert.equal(await p.locator('.reg').count(),3);assert.equal(await p.locator('.reg img').count(),0);assert((await p.textContent('#registros')).includes('1,5 kg'));assert((await p.textContent('#registros')).includes('onda'));
+ await p.locator('[data-ap]').first().click();assert.equal(await p.locator('.reg').count(),2);await p.click('#aviso button');assert.equal(await p.locator('.reg').count(),3);
+ await p.locator('[data-ed]').first().click();await p.fill('#f-obs','teste');await p.click('#form .forte');assert.equal(await p.locator('.reg').count(),3);
+ await semLado();await p.screenshot({path:OUT+'/3.png',fullPage:true});
+ const dl=p.waitForEvent('download');await p.click('#exportar');const f=await (await dl).path();
+ await p.evaluate(()=>localStorage.removeItem('pesca.diario.v1'));await p.reload();await p.click('[data-aba=diario]');assert.equal(await p.locator('.reg').count(),0);
+ await p.setInputFiles('#importar',{name:'x.json',mimeType:'application/json',buffer:fs.readFileSync(f)});await p.waitForSelector('.reg');assert.equal(await p.locator('.reg').count(),3);
+ await p.evaluate(()=>navigator.serviceWorker.ready);falha=true;await cx.setOffline(true);await p.reload();await p.waitForFunction(()=>document.querySelector('#estado').textContent.includes('Sem conexão'));assert.equal(await p.locator('.praia').count(),10);
+ await p.evaluate(()=>localStorage.removeItem('pesca.dados.v1'));await p.reload();await p.waitForFunction(()=>document.querySelector('#estado').textContent.includes('Não consegui'));
+ await cx.setOffline(false);falha=false;await p.setViewportSize({width:1100,height:800});await p.reload();await p.waitForSelector('.praia');await p.screenshot({path:OUT+'/4.png'});
+ assert.deepEqual(errs,[]);console.log('tudo ok');await b.close();srv.close();
+})().catch(e=>{console.error(e);process.exit(1)});
