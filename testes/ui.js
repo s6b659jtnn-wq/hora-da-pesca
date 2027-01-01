@@ -3,8 +3,8 @@ const D=path.join(__dirname,'..'),OUT=process.argv[2];
 (async()=>{
  const b=await chromium.launch();
  const ic=await b.newPage();
- for(const s of[180,192,512]){await ic.setViewportSize({width:s,height:s});await ic.setContent(`<body style="margin:0"><svg viewBox="0 0 100 100" style="display:block;width:100vw"><path fill="#004e5a" d="M0 0h100v100H0z"/><path d="M62 18v36a17 17 0 1 1-34 0l9 7" fill="none" stroke="#fff" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/><circle cx="62" cy="18" r="6" fill="#ff6a1f"/></svg>`);await ic.screenshot({path:`${D}/icone-${s}.png`});}
- const mime={'.html':'text/html','.js':'text/javascript','.css':'text/css','.png':'image/png','.webmanifest':'application/manifest+json'};
+ for(const s of[180,192,512]){await ic.setViewportSize({width:s,height:s});await ic.setContent(`<body style="margin:0"><svg viewBox="0 0 100 100" style="display:block;width:100vw"><path fill="#0b1c2c" d="M0 0h100v100H0z"/><path d="M62 18v36a17 17 0 1 1-34 0l9 7" fill="none" stroke="#fff" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/><circle cx="62" cy="18" r="6" fill="#ffc861"/></svg>`);await ic.screenshot({path:`${D}/icone-${s}.png`});}
+ const mime={'.html':'text/html','.js':'text/javascript','.css':'text/css','.jpg':'image/jpeg','.png':'image/png','.webmanifest':'application/manifest+json'};
  const srv=http.createServer((q,r)=>{const f=path.join(D,q.url==='/'?'index.html':q.url.split('?')[0]);if(!fs.existsSync(f)){r.writeHead(404);return r.end()}r.writeHead(200,{'content-type':mime[path.extname(f)]});r.end(fs.readFileSync(f))}).listen(0);
  const url=`http://localhost:${srv.address().port}/`,now=new Date('2027-01-02T12:20:00Z');
  const cx=await b.newContext({viewport:{width:375,height:812},timezoneId:'America/Sao_Paulo',locale:'pt-BR'}),p=await cx.newPage(),errs=[];
@@ -16,7 +16,7 @@ const D=path.join(__dirname,'..'),OUT=process.argv[2];
  const semLado=async()=>assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'rolagem lateral');
  assert.equal(await p.locator('.praia').count(),C.PRAIAS.length);await semLado();await p.screenshot({path:OUT+'/1.png'});
  await p.locator('[data-praia=ingleses]').click();await semLado();await p.screenshot({path:OUT+'/2.png',fullPage:true});
- await p.locator('#hora').fill('3');assert((await p.textContent('#hora-t')).startsWith('Às 3h'));
+ await p.locator('#hora').fill('9');assert((await p.textContent('#hora-t')).startsWith('À 1h'));assert((await p.textContent('#destaque')).includes('Hoje à noite'));assert((await p.textContent('#destaque')).includes('trovoada'));await p.click('[data-modo=dia]');assert.equal(await p.locator('.graf i').count(),10);assert(!(await p.textContent('#destaque')).includes('noite'));await semLado();await p.click('[data-modo=noite]');assert.equal(await p.locator('.graf i').count(),14);
  await p.locator('[data-dia]').nth(2).click();assert(await p.locator('#detalhe').isVisible());
  await p.click('#anotar');
  const add=async(x,pr)=>{await p.selectOption('#f-praia',pr);await p.fill('#f-peixe',x);if(x)await p.fill('#f-qtd','3');await p.click('#form .forte')};
@@ -32,5 +32,6 @@ const D=path.join(__dirname,'..'),OUT=process.argv[2];
  await p.evaluate(()=>navigator.serviceWorker.ready);falha=true;await cx.setOffline(true);await p.reload();await p.waitForFunction(()=>document.querySelector('#estado').textContent.includes('Sem conexão'));assert.equal(await p.locator('.praia').count(),C.PRAIAS.length);
  await p.evaluate(()=>localStorage.removeItem('pesca.dados.v2'));await p.reload();await p.waitForFunction(()=>document.querySelector('#estado').textContent.includes('Não consegui'));
  await cx.setOffline(false);falha=false;await p.setViewportSize({width:1100,height:800});await p.reload();await p.waitForSelector('.praia');await p.screenshot({path:OUT+'/4.png'});
+ await p.clock.setSystemTime(new Date('2027-01-03T05:20:00Z'));await p.reload();await p.waitForSelector('.praia');assert((await p.textContent('#destaque')).includes('Esta noite'));assert((await p.textContent('#dias')).startsWith('Agora'));
  assert.deepEqual(errs,[]);console.log('tudo ok');await b.close();srv.close();
 })().catch(e=>{console.error(e);process.exit(1)});

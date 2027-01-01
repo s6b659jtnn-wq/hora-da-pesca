@@ -1,5 +1,5 @@
 {
-const { PRAIAS, num, montar, melhorJanela, dia, hm, hora, lua } = Calc;
+const { PRAIAS, num, montar, periodo, melhorJanela, ateQuando, luaNoCeu, dia, hm, hora, lua } = Calc;
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const n1 = v => v.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
@@ -7,11 +7,11 @@ const agora = () => Date.now() / 1000;
 const ler = (k, v) => { try { return JSON.parse(localStorage.getItem(k)) ?? v; } catch { return v; } };
 const gravar = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } };
 const DADOS = 'pesca.dados.v2', DIARIO = 'pesca.diario.v1';
-let praias = [], baixado = 0, diaSel = null, aberta = null, buscando = false;
+let praias = [], baixado = 0, diaSel = null, aberta = null, buscando = false, modo = ler('pesca.modo', 'noite') === 'dia' ? 'dia' : 'noite';
 
 // ---------- Dados ----------
 const lista = f => PRAIAS.map(f).join(',');
-const COMUM = 'timezone=America%2FSao_Paulo&timeformat=unixtime&forecast_days=7';
+const COMUM = 'timezone=America%2FSao_Paulo&timeformat=unixtime&past_days=1&forecast_days=8';
 const URL_MAR = `https://marine-api.open-meteo.com/v1/marine?latitude=${lista(p => p.mar[0])}&longitude=${lista(p => p.mar[1])}&hourly=wave_height,wave_direction,wave_period,sea_surface_temperature,sea_level_height_msl&cell_selection=sea&${COMUM}`;
 const URL_TEMPO = `https://api.open-meteo.com/v1/forecast?latitude=${lista(p => p.lat)}&longitude=${lista(p => p.lon)}&hourly=temperature_2m,precipitation,precipitation_probability,pressure_msl,weather_code,is_day,wind_speed_10m,wind_direction_10m,wind_gusts_10m&daily=sunrise,sunset&${COMUM}`;
 
@@ -53,26 +53,36 @@ function motivo(j) {
   const p = [x.mare && 'maré ' + txMare(x.mare), txVento(x.vento), txOnda(x.onda)].filter(Boolean).join(', ');
   return p[0].toUpperCase() + p.slice(1);
 }
-const faixa = j => `${hora(j.ini)}h às ${hora(j.fim) || 24}h`;
+const curta = h => h === 0 ? 'meia-noite' : h + 'h';
+const as = h => h === 0 ? 'à meia-noite' : h === 1 ? 'à 1h' : `às ${h}h`;
+const das = h => h === 0 ? 'da meia-noite' : h === 1 ? 'da 1h' : `das ${h}h`;
+const faixa = j => `${das(hora(j.ini))} ${as(hora(j.fim))}`;
+const faixaCurta = j => `${curta(hora(j.ini))} ${as(hora(j.fim))}`;
 function nomeDia(d, curto) {
-  if (d === dia(agora())) return 'Hoje';
-  if (d === dia(agora() + 86400)) return 'Amanhã';
-  const s = new Intl.DateTimeFormat('pt-BR', { timeZone: 'UTC', weekday: curto ? 'short' : 'long' }).format(new Date(d + 'T12:00Z')).replace('.', '');
-  return s[0].toUpperCase() + s.slice(1);
+  const hoje = dia(agora());
+  if (d < hoje) return curto ? 'Agora' : 'Esta noite'; // passou da meia-noite e a pescaria continua
+  const s = d === hoje ? 'Hoje' : d === dia(agora() + 86400) ? 'Amanhã' : new Intl.DateTimeFormat('pt-BR', { timeZone: 'UTC', weekday: curto ? 'short' : 'long' }).format(new Date(d + 'T12:00Z')).replace('.', '');
+  return s[0].toUpperCase() + s.slice(1) + (curto || modo === 'dia' ? '' : ' à noite');
 }
 const diaMes = d => d.slice(8) + '/' + d.slice(5, 7);
-const diasDisp = () => [...new Set(praias[0].horas.map(x => dia(x.t)))].filter(d => d >= dia(agora()));
-const ranking = d => praias.map(p => ({ ...p, j: melhorJanela(p.horas, d, agora()) })).sort((a, b) => (b.j?.nota ?? -1) - (a.j?.nota ?? -1));
+const doPer = (p, d) => periodo(p.horas, d, modo);
+const diasDisp = () => [...new Set(praias[0].horas.map(x => dia(x.t)))].filter(d => { const h = doPer(praias[0], d); return h.length && h[h.length - 1].t + 3600 > agora(); });
+const ranking = d => praias.map(p => ({ ...p, j: melhorJanela(doPer(p, d), agora()) })).sort((a, b) => (b.j?.nota ?? -1) - (a.j?.nota ?? -1));
+const vale = n => n >= 6.5 ? 'Vale a pena ir' : n >= 5 ? 'Dá pra tentar' : 'Não compensa muito';
+function ficar(p, d, j) {
+  if (j.nota < 5) return '';
+  const q = ateQuando(doPer(p, d), j), fim = modo === 'dia' ? 'até o fim da tarde' : 'até amanhecer';
+  return q ? `Depois ${das(hora(q.t))}, ${q.motivo}.` : `Dá pra ficar ${fim}.`;
+}
 function avisos(hs) {
   const a = [];
   const m = hs.filter(x => x.alerta).sort((a, b) => b.ondaMar - a.ondaMar)[0];
   if (m) a.push(['Ondulação grande', `Ondulação grande: até ${n1(m.ondaMar)} m em mar aberto${num(m.periodo) ? `, com ${Math.round(m.periodo)} segundos entre as ondas` : ''}. Pode vir onda bem maior que as outras e alcançar o alto da pedra.`]);
   const r = hs.find(x => x.raio);
-  if (r) a.push(['Chance de raio', `Previsão de trovoada por volta das ${hora(r.t)}h. Vara de pesca atrai raio.`]);
+  if (r) a.push(['Chance de raio', `Previsão de trovoada por volta ${das(hora(r.t))}. Vara de pesca atrai raio.`]);
   return a;
 }
-const doDia = (p, d) => p.horas.filter(x => dia(x.t) === d);
-const restante = (p, d) => doDia(p, d).filter(x => x.t + 3600 > agora());
+const restante = (p, d) => doPer(p, d).filter(x => x.t + 3600 > agora());
 
 // ---------- Tela das praias ----------
 function desenhar(erro) {
@@ -87,15 +97,16 @@ function desenhar(erro) {
   }
   const quando = (dia(baixado) === dia(agora()) ? 'hoje' : diaMes(dia(baixado))) + ' às ' + hm(baixado);
   est.textContent = erro ? `${erro === 'servico' ? 'O serviço de previsão não respondeu.' : 'Sem conexão agora.'} Mostrando os dados de ${quando}.` : `Atualizado ${quando}`;
-  if (!ds.includes(diaSel)) diaSel = ranking(ds[0])[0].j ? ds[0] : ds[1] || ds[0];
+  if (!ds.includes(diaSel)) diaSel = ds[0];
+  for (const b of document.querySelectorAll('[data-modo]')) b.setAttribute('aria-pressed', b.dataset.modo === modo);
   $('dias').innerHTML = ds.map(d => `<button type="button" data-dia="${d}" aria-pressed="${d === diaSel}">${nomeDia(d, 1)}<small>${diaMes(d)}</small></button>`).join('');
   const rk = ranking(diaSel), top = rk[0];
   $('destaque').innerHTML = top.j
-    ? `<div>${nomeDia(diaSel)}, o melhor é<b>${top.praia.nome}</b>das ${faixa(top.j)}</div><div class="n" aria-label="Nota ${n1(top.j.nota)} de 10">${n1(top.j.nota)}</div><p class="pq">${nivel(top.j.nota)[1]}. ${motivo(top.j)}.</p>`
-    : `<p>${nomeDia(diaSel)} não tem mais horário bom pela frente. Veja os próximos dias.</p>`;
+    ? `<p>${nomeDia(diaSel)}</p><span class="n" aria-label="Nota ${n1(top.j.nota)} de 10">${n1(top.j.nota)}<small>de 10</small></span><p class="q">${vale(top.j.nota)}</p><h2>${top.praia.nome}, ${faixa(top.j)}</h2><p>${motivo(top.j)}. ${ficar(top, diaSel, top.j)}</p>${avisos(restante(top, diaSel)).map(a => `<p class="alerta">${a[1]}</p>`).join('')}`
+    : `<p>${nomeDia(diaSel)}: sem dados suficientes pra dar nota.</p>`;
   $('lista').innerHTML = rk.map(p => {
     const c = p.praia.cidade === 'Florianópolis' ? '' : p.praia.cidade + '. ';
-    return `<button type="button" class="praia" data-praia="${p.praia.id}"><span class="n n${p.j ? nivel(p.j.nota)[0] : 1}">${p.j ? n1(p.j.nota) : '–'}</span><strong>${p.praia.nome}</strong><span class="q">${p.j ? faixa(p.j) : ''}</span><span class="r">${c}${p.j ? motivo(p.j) : 'Sem dados suficientes'}${avisos(restante(p, diaSel)).map(a => `<br><span class="tag">${a[0]}</span>`).join('')}</span></button>`;
+    return `<button type="button" class="praia" data-praia="${p.praia.id}"><span class="n chip n${p.j ? nivel(p.j.nota)[0] : 1}">${p.j ? n1(p.j.nota) : '–'}</span><strong>${p.praia.nome}</strong><span class="q">${p.j ? faixaCurta(p.j) : ''}</span><span class="r">${c}${p.j ? motivo(p.j) : 'Sem dados suficientes'}${avisos(restante(p, diaSel)).map(a => `<span class="tag">${a[0]}</span>`).join('').replace(/^(?=.)/, '<br>')}</span></button>`;
   }).join('');
   $('lista').hidden = !!aberta; $('detalhe').hidden = !aberta;
   if (aberta) detalhe();
@@ -103,33 +114,36 @@ function desenhar(erro) {
 
 let horaSel = null;
 function detalhe() {
-  const p = praias.find(x => x.praia.id === aberta), hs = doDia(p, diaSel), j = melhorJanela(p.horas, diaSel, agora());
-  const ext = p.extremos.filter(e => dia(e.t) === diaSel);
+  const p = praias.find(x => x.praia.id === aberta), hs = doPer(p, diaSel), j = melhorJanela(hs, agora());
+  const t0 = hs[0].t, t1 = t0 + hs.length * 3600, lc = luaNoCeu(t0, t1, p.praia.lat, p.praia.lon);
+  const ext = p.extremos.filter(e => e.t >= t0 && e.t < t1);
   if (horaSel == null) horaSel = Math.max(0, hs.findIndex(x => x.t === (j ? j.ini : hs[0].t)));
   horaSel = Math.min(horaSel, hs.length - 1);
   const mapa = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent('Praia ' + p.praia.nome.replace('Praia ', '') + ', ' + p.praia.cidade + ' SC')}`;
   $('detalhe').innerHTML = `<button type="button" class="volta" id="voltar">Voltar às praias</button>
-  <div class="cab"><div><h2>${p.praia.nome}</h2><p>${nomeDia(diaSel)}, ${diaMes(diaSel)}${j ? `. Melhor das ${faixa(j)}` : ''}</p></div>${j ? `<div class="praia" style="all:unset"><span class="n${nivel(j.nota)[0]}" style="display:block;font-size:34px;font-weight:800;padding:6px 14px;border-radius:10px">${n1(j.nota)}</span></div>` : ''}</div>
+  <div class="cab"><div><h2>${p.praia.nome}</h2><p>${nomeDia(diaSel)}, ${diaMes(diaSel)}${j ? `. Melhor ${faixa(j)}` : ''}</p></div>${j ? `<span class="n chip n${nivel(j.nota)[0]}">${n1(j.nota)}</span>` : ''}</div>
+  ${j && ficar(p, diaSel, j) ? `<p class="fica">${ficar(p, diaSel, j)}</p>` : ''}
   ${avisos(restante(p, diaSel)).map(a => `<p class="alerta">${a[1]}</p>`).join('')}
   <p class="leg">Fama de pesca: ${p.praia.fama >= 1 ? 'forte' : p.praia.fama >= .8 ? 'boa' : 'ainda sem informação'}</p>
-  <p class="leg">Nota hora a hora${j ? ', com o melhor horário em laranja' : ''}</p>
-  <div class="graf" aria-hidden="true">${hs.map(x => `<i class="${j && x.t >= j.ini && x.t < j.fim ? 'm' : ''}" style="height:${(x.nota ?? 0) * 10}%"></i>`).join('')}</div>
+  <p class="leg">Nota hora a hora${j ? ', com o melhor horário em amarelo' : ''}</p>
+  <div class="graf" aria-hidden="true" style="grid-template-columns:repeat(${hs.length},minmax(0,1fr))">${hs.map(x => `<i class="${j && x.t >= j.ini && x.t < j.fim ? 'm' : ''}" style="height:${(x.nota ?? 0) * 10}%"></i>`).join('')}</div>
   <svg id="mare" role="img" aria-label="Maré: ${ext.map(e => `${e.alta ? 'alta' : 'baixa'} às ${hm(e.t)}`).join(', ') || 'sem dado'}"></svg>
-  <div class="eixo" aria-hidden="true"><span>0h</span><span>6h</span><span>12h</span><span>18h</span><span>24h</span></div>
+  <div class="eixo" aria-hidden="true">${hs.map((x, i) => i % 3 ? '' : `<span style="left:${i / hs.length * 100}%">${hora(x.t)}h</span>`).join('')}</div>
   <label for="hora">Arraste pra ver cada hora</label><input type="range" id="hora" min="0" max="${hs.length - 1}" value="${horaSel}">
   <h2 id="hora-t"></h2><dl id="hora-d"></dl>
-  <h2>Marés do dia</h2><dl>${ext.map(e => `<div><dt>Maré ${e.alta ? 'alta' : 'baixa'}</dt><dd>${hm(e.t)}</dd></div>`).join('') || '<div><dd>Sem dado de maré</dd></div>'}</dl>
+  <h2>${modo === 'dia' ? 'Marés do dia' : 'Marés da noite'}</h2><dl>${ext.map(e => `<div><dt>Maré ${e.alta ? 'alta' : 'baixa'}</dt><dd>${hm(e.t)}</dd></div>`).join('') || '<div><dd>Sem dado de maré</dd></div>'}</dl>
+  <h2>Lua</h2><dl>${lc.eventos.map(e => `<div><dt>${e.nasce ? 'Nasce' : 'Se põe'}</dt><dd>${hm(e.t)}</dd></div>`).join('') || `<div><dt>No céu</dt><dd>${lc.inicio ? 'O tempo todo' : 'Não aparece'}</dd></div>`}<div><dt>Fase</dt><dd>${hs[0].lua.nome}<small>${Math.round(hs[0].lua.ilum * 100)}% iluminada</small></dd></div></dl>
   <div class="acoes"><a class="botao" href="${mapa}" target="_blank" rel="noopener">Como chegar</a><button type="button" class="forte" id="anotar">Anotar pescaria aqui</button></div>`;
   $('voltar').onclick = () => { aberta = null; desenhar(); scrollTo(0, 0); };
   $('anotar').onclick = () => { aba('diario'); limpar(); $('f-praia').value = p.praia.id; outra(); };
   $('hora').oninput = e => { horaSel = +e.target.value; porHora(hs); };
-  desenharMare(hs, ext); porHora(hs);
+  desenharMare(hs, ext, p.horas.filter(x => x.t >= t0 && x.t <= t1)); porHora(hs);
 }
 function porHora(hs) {
-  const x = hs[horaSel], l = x.lua;
+  const x = hs[horaSel];
   $('hora').setAttribute('aria-valuetext', hora(x.t) + ' horas');
   document.querySelectorAll('.graf i').forEach((e, i) => e.classList.toggle('s', i === horaSel));
-  $('hora-t').textContent = `Às ${hora(x.t)}h: ${x.nota == null ? 'sem nota' : `${n1(x.nota)}, ${nivel(x.nota)[1].toLowerCase()}`}`;
+  $('hora-t').textContent = `${as(hora(x.t)).replace('à', 'À')}: ${x.nota == null ? 'sem nota' : `${n1(x.nota)}, ${nivel(x.nota)[1].toLowerCase()}`}`;
   const v = (k, a, b) => `<div><dt>${k}</dt><dd>${a}${b ? `<small>${b}</small>` : ''}</dd></div>`, sd = 'sem dado';
   const t = x.pressaoTend;
   $('hora-d').innerHTML =
@@ -140,24 +154,24 @@ function porHora(hs) {
     v('Água', num(x.agua) ? Math.round(x.agua) + ' °C' : sd) +
     v('Ar', num(x.ar) ? Math.round(x.ar) + ' °C' : sd) +
     v('Chuva', num(x.chuva) ? n1(x.chuva) + ' mm' : sd, num(x.chuvaProb) ? `${x.chuvaProb}% de chance` : '') +
-    v('Pressão', num(x.pressao) ? Math.round(x.pressao) + ' hPa' : sd, t == null ? '' : Math.abs(t) < 1 ? 'estável' : t > 0 ? 'subindo' : 'caindo') +
-    v('Lua', l.nome, Math.round(l.ilum * 100) + '% iluminada');
+    v('Pressão', num(x.pressao) ? Math.round(x.pressao) + ' hPa' : sd, t == null ? '' : Math.abs(t) < 1 ? 'estável' : t > 0 ? 'subindo' : 'caindo');
 }
-function desenharMare(hs, ext) {
+function desenharMare(hs, ext, curva) {
   const s = $('mare'); if (!s) return;
-  const W = s.clientWidth, H = 120, ys = hs.map(x => x.nivel).filter(num);
-  if (!W || ys.length < 3) { s.innerHTML = '<text x="12" y="60">Sem dado de maré</text>'; return; }
+  const W = s.clientWidth, H = 120, ys = curva.map(x => x.nivel).filter(num);
+  if (!W || ys.length < 3) { s.innerHTML = '<text x="12" y="60" fill="#fff">Sem dado de maré</text>'; return; }
   const lo = Math.min(...ys), hi = Math.max(...ys), t0 = hs[0].t;
-  const X = t => (t - t0) / 86400 * W, Y = h => 88 - (h - lo) / (hi - lo || 1) * 52;
-  const pts = hs.filter(x => num(x.nivel)).map(x => `${X(x.t).toFixed(1)},${Y(x.nivel).toFixed(1)}`);
+  const dur = hs.length * 3600, X = t => (t - t0) / dur * W, Y = h => 88 - (h - lo) / (hi - lo || 1) * 52;
+  const pts = curva.filter(x => num(x.nivel)).map(x => `${X(x.t).toFixed(1)},${Y(x.nivel).toFixed(1)}`);
   const u = pts[pts.length - 1].split(',')[1];
   const na = agora();
-  s.innerHTML = `<path d="M0,120L${pts.join('L')}L${W},${u}L${W},120z" fill="#0b7a84"/>` +
-    ext.map(e => { const x = Math.min(W - 24, Math.max(24, X(e.t))); return `<text x="${x}" y="${e.alta ? Y(e.h) - 9 : Math.min(112, Y(e.h) + 20)}" text-anchor="middle" font-size="15" font-weight="600" fill="${e.alta ? '#0a2a30' : '#fff'}">${hm(e.t)}</text>`; }).join('') +
-    (na > t0 && na < t0 + 86400 ? `<path d="M${X(na)},0V120" stroke="#ff6a1f" stroke-width="3"/>` : '');
+  s.innerHTML = `<path d="M0,120L${pts.join('L')}L${W},${u}L${W},120z" fill="#5c8fb5"/>` +
+    ext.map(e => { const x = Math.min(W - 24, Math.max(24, X(e.t))); return `<text x="${x}" y="${e.alta ? Y(e.h) - 9 : Math.min(112, Y(e.h) + 20)}" text-anchor="middle" font-size="15" font-weight="600" fill="#fff">${hm(e.t)}</text>`; }).join('') +
+    (na > t0 && na < t0 + dur ? `<path d="M${X(na)},0V120" stroke="#ffc861" stroke-width="3"/>` : '');
 }
 $('dias').onclick = e => { const b = e.target.closest('[data-dia]'); if (b) { diaSel = b.dataset.dia; horaSel = null; const x = $('dias').scrollLeft; desenhar(); $('dias').scrollLeft = x; $('dias').querySelector('[aria-pressed=true]').focus({ preventScroll: true }); } };
-$('lista').onclick = e => { const b = e.target.closest('[data-praia]'); if (b) { aberta = b.dataset.praia; horaSel = null; desenhar(); $('detalhe').focus({ preventScroll: true }); $('dias').scrollIntoView(); scrollBy(0, -64); } };
+document.querySelector('#modo').onclick = e => { const b = e.target.closest('[data-modo]'); if (b) { modo = b.dataset.modo; gravar('pesca.modo', modo); diaSel = horaSel = null; desenhar(); } };
+$('lista').onclick = e => { const b = e.target.closest('[data-praia]'); if (b) { aberta = b.dataset.praia; horaSel = null; desenhar(); $('detalhe').focus({ preventScroll: true }); $('modo').scrollIntoView(); } };
 $('atualizar').onclick = atualizar;
 let larg = innerWidth;
 addEventListener('resize', () => { if (innerWidth !== larg) { larg = innerWidth; if (aberta && praias.length) detalhe(); } });
@@ -166,7 +180,7 @@ addEventListener('resize', () => { if (innerWidth !== larg) { larg = innerWidth;
 function aba(a) {
   for (const b of document.querySelectorAll('[data-aba]')) b.dataset.aba === a ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current');
   $('praias').hidden = a !== 'praias'; $('diario').hidden = a !== 'diario';
-  document.querySelector('header').hidden = a === 'diario';
+  $('destaque').hidden = $('atualizar').hidden = a === 'diario';
   if (a === 'diario') desenharDiario(); else if (praias.length) desenhar();
   scrollTo(0, 0);
 }
@@ -217,6 +231,7 @@ function barras(tit, chave) {
   return l.length ? `<h3>${tit}</h3>` + l.map(x => `<div class="barra"><span>${esc(x.k)}</span><i style="width:${x.m / max * 100}%"></i><span>${n1(x.m)} <small>em ${x.n}x</small></span></div>`).join('') : '';
 }
 function desenharDiario() {
+  $('resumo').hidden = regs.length < 3;
   $('resumo').innerHTML = regs.length >= 3 ? `<h2>O que funciona pra você</h2><p class="leg">Média de peixes por anotação</p>${barras('Por praia', nomePraia)}${barras('Por maré', r => r.cond?.mare && 'Maré ' + r.cond.mare)}${barras('Por isca', r => r.isca)}` : '';
   $('registros').innerHTML = `<h2>Suas pescarias</h2>` + (regs.length ? [...regs].sort((a, b) => b.t - a.t).map(r => {
     const c = r.cond, cs = c ? [num(c.onda) && `onda ${n1(c.onda)} m`, num(c.vento) && `vento ${Math.round(c.vento)} km/h`, c.mare && `maré ${c.mare}`].filter(Boolean).map(esc) : [];

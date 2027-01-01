@@ -75,7 +75,7 @@
     const sVento = interp([[0, 1], [12, 1], [20, .75], [30, .4], [45, 0]], x.vento * (x.ventoFrente ? 1.15 : 1));
     p.push([.35, sOnda], [.2, sVento]);
     if (x.mare) p.push([.25, x.mare.pertoAlta ? Math.max(.7, x.mare.s) : x.mare.s]);
-    p.push([.1, x.luz === 'virada' ? 1 : x.luz === 'noite' ? .7 : .5]);
+    p.push([.1, x.luz === 'dia' ? .5 : 1]);
     p.push([.1, .4 + .6 * x.lua.forca]);
     const w = p.reduce((a, b) => a + b[0], 0);
     const cond = p.reduce((a, b) => a + b[0] * b[1], 0) / w;
@@ -128,9 +128,18 @@
   const hm = t => fHora.format(t * 1000);
   const hora = t => +hm(t).slice(0, 2);
 
-  // Melhor janela de 3 horas do dia, entre 5h e 22h, que ainda não acabou.
-  function melhorJanela(horas, d, agora) {
-    const hs = horas.filter(x => dia(x.t) === d && hora(x.t) >= 5 && hora(x.t) < 22 && x.t + 3600 > agora);
+  // Uma pescaria: a noite vai das 16h às 6h do dia seguinte; o dia, das 6h às 16h.
+  const NOITE = [16, 14], DIA = [6, 10];
+  function periodo(horas, d, modo) {
+    const [ini, n] = modo === 'dia' ? DIA : NOITE;
+    const i = horas.findIndex(x => dia(x.t) === d && hora(x.t) === ini);
+    const hs = i < 0 ? [] : horas.slice(i, i + n);
+    return hs.length === n ? hs : [];
+  }
+
+  // Melhor janela de 3 horas da pescaria que ainda não acabou.
+  function melhorJanela(per, agora) {
+    const hs = per.filter(x => x.t + 3600 > agora);
     let best = null;
     for (let i = 0; i < hs.length; i++) {
       const w = hs.slice(i, i + 3);
@@ -141,6 +150,36 @@
     return best;
   }
 
-  const api = { TZ, PRAIAS, num, lua, extremos, nota, alerta, ondaNaPraia, montar, melhorJanela, dia, hm, hora, difAng };
+  // Até quando compensa ficar: primeira hora, depois da melhor janela, em que a nota cai 1 ponto e não volta logo.
+  function ateQuando(per, j) {
+    const hs = per.filter(x => x.t >= j.fim), lim = j.nota - 1, ref = j.horas[j.horas.length - 1];
+    const i = hs.findIndex((x, k) => x.nota != null && x.nota < lim && (!hs[k + 1] || hs[k + 1].nota == null || hs[k + 1].nota < lim));
+    if (i < 0) return null;
+    const x = hs[i];
+    const motivo = x.vento - ref.vento >= 4 && x.vento > 12 ? 'o vento aumenta' : x.onda - ref.onda >= .3 && x.onda > 1.3 ? 'o mar cresce'
+      : x.mare && ref.mare && x.mare.parada && !ref.mare.parada ? 'a maré para' : x.mare && ref.mare && !x.mare.sobe && ref.mare.sobe ? 'a maré começa a vazar' : 'as condições pioram';
+    return { t: x.t, motivo };
+  }
+
+  // Altura da lua no céu, em graus (fórmula curta, erro de alguns minutos no horário).
+  function alturaLua(t, lat, lon) {
+    const r = Math.PI / 180, d = t / 86400 - 10957.5;
+    const l = (218.316 + 13.176396 * d + 6.289 * Math.sin((134.963 + 13.064993 * d) * r)) * r, b = 5.128 * Math.sin((93.272 + 13.22935 * d) * r) * r, e = 23.4397 * r;
+    const ra = Math.atan2(Math.sin(l) * Math.cos(e) - Math.tan(b) * Math.sin(e), Math.cos(l));
+    const dec = Math.asin(Math.sin(b) * Math.cos(e) + Math.cos(b) * Math.sin(e) * Math.sin(l));
+    const H = (280.16 + 360.9856235 * d + lon) * r - ra;
+    return Math.asin(Math.sin(lat * r) * Math.sin(dec) + Math.cos(lat * r) * Math.cos(dec) * Math.cos(H)) / r;
+  }
+  function luaNoCeu(t0, t1, lat, lon) {
+    const ev = [], alt = t => alturaLua(t, lat, lon) - .13;
+    for (let t = t0, a = alt(t0); t < t1; t += 600) {
+      const b = alt(t + 600);
+      if (a < 0 !== b < 0) ev.push({ t: Math.round(t + 600 * a / (a - b)), nasce: b > 0 });
+      a = b;
+    }
+    return { eventos: ev, inicio: alt(t0) > 0 };
+  }
+
+  const api = { TZ, PRAIAS, num, lua, extremos, nota, alerta, ondaNaPraia, montar, periodo, melhorJanela, ateQuando, luaNoCeu, dia, hm, hora, difAng };
   if (typeof module !== 'undefined') module.exports = api; else root.Calc = api;
 })(this);
