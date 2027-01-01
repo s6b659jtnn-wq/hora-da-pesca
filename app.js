@@ -262,5 +262,12 @@ if (salvo) try { usar(salvo); desenhar(); } catch { praias = []; baixado = 0; }
 atualizar();
 setInterval(() => { if (!document.hidden && agora() - baixado > 1800) atualizar(); }, 60000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && agora() - baixado > 1800) atualizar(); });
-if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
+if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+  const sw = navigator.serviceWorker, tinha = !!sw.controller;
+  let nova = false;
+  // Versão nova: recarrega sozinho, menos com o diário aberto, pra não perder o que está sendo escrito.
+  const trocar = () => { if (nova && $('diario').hidden) { nova = false; location.reload(); } };
+  sw.addEventListener('controllerchange', () => { if (tinha) { nova = true; trocar(); } });
+  sw.register('sw.js', { updateViaCache: 'none' }).then(r => document.addEventListener('visibilitychange', () => { if (!document.hidden) { trocar(); r.update().catch(() => {}); } })).catch(() => {});
+}
 }
