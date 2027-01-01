@@ -23,3 +23,9 @@ t('notas de 0 a 10 e janela futura',()=>{
 t('Ingleses protegida da ondulação de sul, Moçambique não',()=>{
  a.ok(C.ondaNaPraia(2,170,30)<1);a.ok(C.ondaNaPraia(2,150,100)===2);
 });
+t('fama sobe a nota, mas não salva mar impraticável',()=>{
+ const x={onda:1,vento:8,luz:'dia',mare:null,lua:{forca:1}};
+ a.ok(Math.abs(C.nota({...x,fama:1})-C.nota({...x,fama:.6})-.8)<1e-9);
+ a.ok(C.nota({...x,onda:3.5,fama:1})<=3);
+ a.ok(!C.PRAIAS.some(p=>p.id==='palmas'));a.equal(C.PRAIAS.find(p=>p.id==='mocambique').fama,1);
+});

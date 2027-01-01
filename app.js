@@ -6,7 +6,7 @@ const n1 = v => v.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFra
 const agora = () => Date.now() / 1000;
 const ler = (k, v) => { try { return JSON.parse(localStorage.getItem(k)) ?? v; } catch { return v; } };
 const gravar = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } };
-const DADOS = 'pesca.dados.v1', DIARIO = 'pesca.diario.v1';
+const DADOS = 'pesca.dados.v2', DIARIO = 'pesca.diario.v1';
 let praias = [], baixado = 0, diaSel = null, aberta = null, buscando = false;
 
 // ---------- Dados ----------
@@ -107,10 +107,11 @@ function detalhe() {
   const ext = p.extremos.filter(e => dia(e.t) === diaSel);
   if (horaSel == null) horaSel = Math.max(0, hs.findIndex(x => x.t === (j ? j.ini : hs[0].t)));
   horaSel = Math.min(horaSel, hs.length - 1);
-  const mapa = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent('Praia ' + p.praia.nome + ', ' + p.praia.cidade + ' SC')}`;
+  const mapa = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent('Praia ' + p.praia.nome.replace('Praia ', '') + ', ' + p.praia.cidade + ' SC')}`;
   $('detalhe').innerHTML = `<button type="button" class="volta" id="voltar">Voltar às praias</button>
   <div class="cab"><div><h2>${p.praia.nome}</h2><p>${nomeDia(diaSel)}, ${diaMes(diaSel)}${j ? `. Melhor das ${faixa(j)}` : ''}</p></div>${j ? `<div class="praia" style="all:unset"><span class="n${nivel(j.nota)[0]}" style="display:block;font-size:34px;font-weight:800;padding:6px 14px;border-radius:10px">${n1(j.nota)}</span></div>` : ''}</div>
   ${avisos(restante(p, diaSel)).map(a => `<p class="alerta">${a[1]}</p>`).join('')}
+  <p class="leg">Fama de pesca: ${p.praia.fama >= 1 ? 'forte' : p.praia.fama >= .8 ? 'boa' : 'ainda sem informação'}</p>
   <p class="leg">Nota hora a hora${j ? ', com o melhor horário em laranja' : ''}</p>
   <div class="graf" aria-hidden="true">${hs.map(x => `<i class="${j && x.t >= j.ini && x.t < j.fim ? 'm' : ''}" style="height:${(x.nota ?? 0) * 10}%"></i>`).join('')}</div>
   <svg id="mare" role="img" aria-label="Maré: ${ext.map(e => `${e.alta ? 'alta' : 'baixa'} às ${hm(e.t)}`).join(', ') || 'sem dado'}"></svg>
@@ -177,7 +178,8 @@ if (!Array.isArray(regs)) regs = [];
 $('f-praia').innerHTML = PRAIAS.map(p => `<option value="${p.id}">${p.nome}</option>`).join('') + '<option value="outra">Outro lugar</option>';
 const outra = () => { $('l-outra').hidden = $('f-praia').value !== 'outra'; };
 $('f-praia').onchange = outra;
-const nomePraia = r => r.praia === 'outra' ? r.outra || 'Outro lugar' : PRAIAS.find(p => p.id === r.praia)?.nome || 'Outro lugar';
+const ANTIGAS = { palmas: 'Palmas' }; // saíram da lista, mas podem estar no diário
+const nomePraia = r => r.praia === 'outra' ? r.outra || 'Outro lugar' : PRAIAS.find(p => p.id === r.praia)?.nome || ANTIGAS[r.praia] || 'Outro lugar';
 const local = t => { const d = new Date(t * 1000); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 16); };
 const fData = new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 
@@ -232,7 +234,8 @@ $('registros').onclick = e => {
   const r = ed && regs.find(r => r.id === ed);
   if (r) {
     limpar(); editando = ed; $('form-titulo').textContent = 'Editar pescaria'; $('cancelar').hidden = false;
-    $('f-praia').value = r.praia; $('f-outra').value = r.outra || ''; $('f-quando').value = local(r.t); $('f-peixe').value = r.peixe; $('f-qtd').value = r.qtd || '';
+    const naLista = PRAIAS.some(p => p.id === r.praia);
+    $('f-praia').value = naLista ? r.praia : 'outra'; $('f-outra').value = naLista ? '' : nomePraia(r); $('f-quando').value = local(r.t); $('f-peixe').value = r.peixe; $('f-qtd').value = r.qtd || '';
     $('f-peso').value = r.peso ? String(r.peso).replace('.', ',') : ''; $('f-isca').value = r.isca || ''; $('f-obs').value = r.obs || ''; outra(); scrollTo(0, 0);
   }
 };
@@ -253,6 +256,7 @@ $('importar').onchange = async e => {
 };
 
 // ---------- Início ----------
+try { localStorage.removeItem('pesca.dados.v1'); } catch {}
 const salvo = ler(DADOS, null);
 if (salvo) try { usar(salvo); desenhar(); } catch { praias = []; baixado = 0; }
 atualizar();

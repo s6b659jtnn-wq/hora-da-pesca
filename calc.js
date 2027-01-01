@@ -1,18 +1,20 @@
 // Cálculos puros (sem tela): nota de pesca, maré, lua e alertas.
 (function (root) {
   const TZ = 'America/Sao_Paulo';
+  // fama = quanto o lugar é conhecido por dar peixe: 1 forte, 0.8 boa, 0.6 sem informação. Ajuste aqui.
   // frente = direção (graus) para onde a praia olha; lat/lon aproximados, mar = ponto no mar em frente.
   const PRAIAS = [
-    { id: 'ingleses', nome: 'Ingleses', cidade: 'Florianópolis', perto: 1, lat: -27.435, lon: -48.392, mar: [-27.39, -48.36], frente: 30 },
-    { id: 'mocambique', nome: 'Moçambique', cidade: 'Florianópolis', perto: 1, lat: -27.51, lon: -48.413, mar: [-27.51, -48.35], frente: 100 },
-    { id: 'barra', nome: 'Barra da Lagoa', cidade: 'Florianópolis', perto: 1, lat: -27.573, lon: -48.424, mar: [-27.57, -48.36], frente: 80 },
-    { id: 'santinho', nome: 'Santinho', cidade: 'Florianópolis', perto: 1, lat: -27.461, lon: -48.374, mar: [-27.45, -48.32], frente: 75 },
-    { id: 'joaquina', nome: 'Joaquina', cidade: 'Florianópolis', perto: 1, lat: -27.629, lon: -48.449, mar: [-27.65, -48.39], frente: 130 },
-    { id: 'armacao', nome: 'Armação', cidade: 'Florianópolis', perto: 1, lat: -27.75, lon: -48.5, mar: [-27.75, -48.43], frente: 90 },
-    { id: 'pantano', nome: 'Pântano do Sul', cidade: 'Florianópolis', perto: 1, lat: -27.783, lon: -48.507, mar: [-27.84, -48.49], frente: 180 },
-    { id: 'guarda', nome: 'Guarda do Embaú', cidade: 'Palhoça', perto: 0, lat: -27.905, lon: -48.589, mar: [-27.91, -48.52], frente: 100 },
-    { id: 'palmas', nome: 'Palmas', cidade: 'Governador Celso Ramos', perto: 0, lat: -27.31, lon: -48.54, mar: [-27.3, -48.46], frente: 80 },
-    { id: 'mariscal', nome: 'Mariscal', cidade: 'Bombinhas', perto: 0, lat: -27.178, lon: -48.497, mar: [-27.18, -48.43], frente: 90 }
+    { id: 'ingleses', fama: 0.8, nome: 'Ingleses', cidade: 'Florianópolis', lat: -27.435, lon: -48.392, mar: [-27.39, -48.36], frente: 30 },
+    { id: 'mocambique', fama: 1, nome: 'Moçambique', cidade: 'Florianópolis', lat: -27.51, lon: -48.413, mar: [-27.51, -48.35], frente: 100 },
+    { id: 'barra', fama: 0.8, nome: 'Barra da Lagoa', cidade: 'Florianópolis', lat: -27.573, lon: -48.424, mar: [-27.57, -48.36], frente: 80 },
+    { id: 'santinho', fama: 0.8, nome: 'Santinho', cidade: 'Florianópolis', lat: -27.461, lon: -48.374, mar: [-27.45, -48.32], frente: 75 },
+    { id: 'brava', fama: 0.8, nome: 'Praia Brava', cidade: 'Florianópolis', lat: -27.398, lon: -48.413, mar: [-27.38, -48.35], frente: 60 },
+    { id: 'mole', fama: 0.8, nome: 'Praia Mole', cidade: 'Florianópolis', lat: -27.602, lon: -48.433, mar: [-27.6, -48.37], frente: 100 },
+    { id: 'joaquina', fama: 0.6, nome: 'Joaquina', cidade: 'Florianópolis', lat: -27.629, lon: -48.449, mar: [-27.65, -48.39], frente: 130 },
+    { id: 'armacao', fama: 0.6, nome: 'Armação', cidade: 'Florianópolis', lat: -27.75, lon: -48.5, mar: [-27.75, -48.43], frente: 90 },
+    { id: 'pantano', fama: 0.6, nome: 'Pântano do Sul', cidade: 'Florianópolis', lat: -27.783, lon: -48.507, mar: [-27.84, -48.49], frente: 180 },
+    { id: 'guarda', fama: 0.6, nome: 'Guarda do Embaú', cidade: 'Palhoça', lat: -27.905, lon: -48.589, mar: [-27.91, -48.52], frente: 100 },
+    { id: 'mariscal', fama: 0.6, nome: 'Mariscal', cidade: 'Bombinhas', lat: -27.178, lon: -48.497, mar: [-27.18, -48.43], frente: 90 }
   ];
 
   const num = v => typeof v === 'number' && isFinite(v);
@@ -76,7 +78,8 @@
     p.push([.1, x.luz === 'virada' ? 1 : x.luz === 'noite' ? .7 : .5]);
     p.push([.1, .4 + .6 * x.lua.forca]);
     const w = p.reduce((a, b) => a + b[0], 0);
-    const s = 10 * p.reduce((a, b) => a + b[0] * b[1], 0) / w;
+    const cond = p.reduce((a, b) => a + b[0] * b[1], 0) / w;
+    const s = 10 * (.8 * cond + .2 * (x.fama ?? .6));
     // mar ou vento muito ruins não deixam pescar, mesmo com o resto bom
     return Math.min(s, 3 + 14 * Math.min(sOnda, sVento));
   }
@@ -98,7 +101,7 @@
     const g = (k, t) => { const i = idx.get(t); const v = i == null ? null : (M[k] || [])[i]; return num(v) ? v : null; };
     const horas = ts.map((t, i) => {
       const x = { t, vento: H.wind_speed_10m[i], ventoDir: H.wind_direction_10m[i], rajada: H.wind_gusts_10m[i], chuva: H.precipitation[i],
-        chuvaProb: (H.precipitation_probability || [])[i], ar: H.temperature_2m[i], pressao: H.pressure_msl[i], codigo: H.weather_code[i], nivel: nivel[i],
+        chuvaProb: (H.precipitation_probability || [])[i], ar: H.temperature_2m[i], pressao: H.pressure_msl[i], codigo: H.weather_code[i], nivel: nivel[i], fama: praia.fama,
         ondaMar: g('wave_height', t), ondaDir: g('wave_direction', t), periodo: g('wave_period', t), agua: g('sea_surface_temperature', t), lua: lua(t) };
       x.onda = ondaNaPraia(x.ondaMar, x.ondaDir, praia.frente);
       x.ventoFrente = num(x.ventoDir) && difAng(x.ventoDir, praia.frente) < 60;
